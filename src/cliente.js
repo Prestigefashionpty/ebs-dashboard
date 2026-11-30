@@ -78,6 +78,8 @@
     var mx = $('f-max') && $('f-max').value; if(mx) p.mx = +mx;
     if(fotoMode && fotoMode !== 'all') p.fm = fotoMode;
     if(PC && PC.on) p.pc = PC.rows.filter(function(r){ return parseFloat(r.f) > 0; });
+    if(PC && parseFloat(PC.dg) > 0) p.dg = parseFloat(PC.dg);
+    if(PC && PC.of){ var of = PC.of.filter(function(o){ return parseFloat(o.v) > 0 && String(o.x || '').trim(); }); if(of.length) p.of = of; }
     if(v.nombre) p.vn = v.nombre;
     if(v.tel) p.vt = phone(v.tel);
     if(v.cliente) p.cl = v.cliente;
@@ -253,7 +255,7 @@
   function clientMode(p){
     document.documentElement.classList.add('cl-mode');
     // 1. precios del link (no se guardan en el navegador del cliente)
-    PC = { on: !!(p.pc && p.pc.length), rows: p.pc || [] };
+    PC = { on: !!(p.pc && p.pc.length), rows: p.pc || [], dg: p.dg || 0, of: p.of || [] };
     pcApply();
     // 2. productos del catálogo = mismos filtros que usó el vendedor, con el stock de hoy
     resetFilterState();

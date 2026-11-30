@@ -174,7 +174,7 @@
       var esta = {}; nuevos.forEach(function(p){ esta[p.ref] = 1; });
       mantener = PRODUCTS.filter(function(p){
         return p.cia !== ciaArchivo || (p.estado === 'EN CAMINO' && !esta[p.ref]);
-      }).map(function(p){ var c = Object.assign({}, p); if(c.precio0 != null){ c.precio = c.precio0; delete c.precio0; } return c; });
+      }).map(function(p){ var c = Object.assign({}, p); if(c.precio0 != null){ c.precio = c.precio0; delete c.precio0; } delete c.ps; return c; });
     }
     var todo = mantener.concat(nuevos);
     var om = {}; PRODUCTS.slice().sort(function(a, b){ return (a.ord || 0) - (b.ord || 0); }).forEach(function(p){ if(!(p.marca in om)) om[p.marca] = Object.keys(om).length; });
