@@ -3083,10 +3083,26 @@ function esc(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var http = location.protocol === 'https:' || location.hostname === 'localhost';
-  document.querySelectorAll('#off-css,#off-pill,#off-modal,#off-btn').forEach(function(e){ e.remove(); });
+  document.querySelectorAll('#off-css,#off-pill,#off-modal,#off-btn,#off-new').forEach(function(e){ e.remove(); });
 
   if(http && 'serviceWorker' in navigator){
     navigator.serviceWorker.register('sw.js').catch(function(e){ console.warn('sw', e); });
+    /* la página sale al instante de lo guardado; si llega inventario nuevo, avisar o recargar */
+    var t0 = Date.now();
+    navigator.serviceWorker.addEventListener('message', function(ev){
+      var d = ev.data || {}; if(d.tipo !== 'nueva-version') return;
+      var vacio = typeof cart === 'undefined' || !Object.keys(cart).length;
+      var ocupado = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+      if(Date.now() - t0 < 8000 && vacio && !ocupado){ location.reload(); return; }
+      var nb = $('off-new');
+      if(!nb){ nb = document.createElement('div'); nb.id = 'off-new'; document.body.appendChild(nb); }
+      nb.innerHTML = '📦 Hay inventario nuevo' + (d.fecha ? ' (' + d.fecha + ')' : '') + ' <button type="button">Actualizar</button><button type="button" class="nx">✕</button>';
+      nb.querySelector('button').onclick = function(){ location.reload(); };
+      nb.querySelector('.nx').onclick = function(){ nb.remove(); };
+    });
+    function pedirRevision(){ if(navigator.onLine && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('revisar'); }
+    window.addEventListener('online', pedirRevision);
+    setInterval(pedirRevision, 30 * 60 * 1000);
     var mf = document.querySelector('link[rel=manifest]');
     if(!mf){ mf = document.createElement('link'); mf.rel = 'manifest'; mf.href = 'manifest.webmanifest'; document.head.appendChild(mf); }
     if(!document.querySelector('meta[name=theme-color]')){ var tc = document.createElement('meta'); tc.name = 'theme-color'; tc.content = '#0f1117'; document.head.appendChild(tc); }
@@ -3111,7 +3127,11 @@ function esc(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
     '#off-modal .om-p{height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin:10px 0 4px;display:none;}' +
     '#off-modal .om-p i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s;}' +
     '#off-modal .om-st{font-size:12px;color:var(--muted);min-height:16px;}' +
-    '#off-btn{white-space:nowrap;}';
+    '#off-btn{white-space:nowrap;}' +
+    '#off-new{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:400;background:var(--accent);color:#fff;font-size:13px;font-weight:600;border-radius:12px;padding:10px 12px 10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);}' +
+    '#off-new button{background:#fff;color:var(--accent);border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;}' +
+    '#off-new button.nx{background:none;color:#fff;padding:4px 6px;}' +
+    '@media(max-width:768px){#off-new{bottom:80px;}}';
   document.head.appendChild(st);
 
   /* ---- aviso sin conexión ---- */
@@ -3164,7 +3184,7 @@ function esc(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
 
   /* ---- guardar fotos de lo filtrado ---- */
   if(!http || !('caches' in window)) return;
-  var PIC = 'https://tmpmulimph2.olk.topmanage.cloud/agent/pic.aspx', MAXF = 1500;
+  var PIC = 'https://tmpmulimph2.olk.topmanage.cloud/agent/pic.aspx', MAXF = 3000;
   function parse(u){
     var m = /[?&]ID=(\d+)/i.exec(u || ''), f = /[?&]filename=([^&]*)/i.exec(u || '');
     if(!m || !f) return null; var fn = f[1]; try { fn = decodeURIComponent(fn); } catch(e){}

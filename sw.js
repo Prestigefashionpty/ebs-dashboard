@@ -1,13 +1,20 @@
-/* Catálogo Ventas — funciona sin internet.
-   - La página: primero intenta bajar la versión del día; si no hay internet, usa la guardada.
-   - Las fotos: se guardan cuando se ven (o con "Usar sin internet") y salen de lo guardado.
-   - La librería de Excel: se guarda la primera vez que se usa. */
+/* Catálogo Ventas — rápido con wifi malo y sin internet.
+   - La página se abre al instante desde lo guardado en el equipo; por detrás se revisa
+     si hay una versión nueva (inventario del día). Si la hay, se guarda y la página avisa
+     para actualizar. Así nunca se queda esperando una señal mala.
+   - Si el equipo todavía no tiene nada guardado, se baja de internet normal.
+   - Las fotos se guardan cuando se ven (o con "📥 Sin internet") y salen de lo guardado.
+   - La librería de Excel se guarda la primera vez que se usa. */
 var PAGINA = 'cv-pagina-v1', FOTOS = 'cv-fotos-v1', LIBS = 'cv-libs-v1';
-var MAX_FOTOS = 1500;
+var MAX_FOTOS = 3000;
 
 self.addEventListener('install', function(e){
   e.waitUntil(caches.open(PAGINA).then(function(c){
-    return c.addAll(['./', './manifest.webmanifest', './icon-192.png', './icon-512.png']).catch(function(){});
+    return c.match('./').then(function(hit){
+      var lista = ['./manifest.webmanifest', './icon-192.png', './icon-512.png'];
+      if(!hit) lista.unshift('./');
+      return c.addAll(lista).catch(function(){});
+    });
   }).then(function(){ return self.skipWaiting(); }));
 });
 
@@ -17,11 +24,42 @@ self.addEventListener('activate', function(e){
   }).then(function(){ return self.clients.claim(); }));
 });
 
-function conTope(p, ms){
-  return new Promise(function(ok, ko){
-    var t = setTimeout(function(){ ko(new Error('tiempo')); }, ms);
-    p.then(function(r){ clearTimeout(t); ok(r); }, function(e){ clearTimeout(t); ko(e); });
-  });
+function fechaDe(txt){ var m = /Actualizado:\s*([0-9\/]+)/.exec(txt || ''); return m ? m[1] : ''; }
+
+/* baja la página de internet y, si cambió, la guarda y avisa a las pestañas abiertas */
+var revisando = null, revisandoDesde = 0;
+function revisar(){
+  if(revisando && Date.now() - revisandoDesde < 20000) return revisando;   // una revisión colgada no frena las siguientes
+  revisandoDesde = Date.now();
+  var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  if(ctl) setTimeout(function(){ ctl.abort(); }, 180000);
+  var esta = revisando = caches.open(PAGINA).then(function(c){
+    return c.match('./').then(function(vieja){
+      /* URL única: así una descarga colgada no bloquea la siguiente. Primero solo la
+         cabecera (ETag): si no cambió, no se baja nada. */
+      var etv = vieja && vieja.headers.get('etag'), op = { cache: 'no-store', signal: ctl ? ctl.signal : undefined };
+      var cab = etv ? fetch('./?cv=' + Date.now(), Object.assign({ method: 'HEAD' }, op)).then(function(h){ return h.ok ? h.headers.get('etag') : null; }, function(){ return null; }) : Promise.resolve(null);
+      return cab.then(function(et){
+        if(et && et === etv) return null;                        // no cambió
+        return fetch('./?cv=' + Date.now(), op);
+      }).then(function(r){
+        if(!r || !r.ok) return;
+        return r.clone().text().then(function(txt){
+          if(txt.length < 100000 || txt.indexOf('const PRODUCTS=') < 0) return;   // respuesta rara: no se guarda
+          var nueva = fechaDe(txt);
+          return (vieja ? vieja.clone().text() : Promise.resolve('')).then(function(vtxt){
+            var antes = fechaDe(vtxt), cambio = !vieja || vtxt.length !== txt.length || vtxt !== txt;
+            return c.put('./', r).then(function(){
+              if(vieja && cambio) return self.clients.matchAll({ type: 'window' }).then(function(cs){
+                cs.forEach(function(cl){ cl.postMessage({ tipo: 'nueva-version', fecha: nueva, antes: antes }); });
+              });
+            });
+          });
+        });
+      });
+    });
+  }).catch(function(){}).then(function(){ if(revisando === esta) revisando = null; });
+  return esta;
 }
 
 var recortando = false;
@@ -35,6 +73,10 @@ function recortar(){
   }).then(function(){ recortando = false; }, function(){ recortando = false; });
 }
 
+self.addEventListener('message', function(e){
+  if(e.data === 'revisar') e.waitUntil ? e.waitUntil(revisar()) : revisar();
+});
+
 self.addEventListener('fetch', function(e){
   var req = e.request;
   if(req.method !== 'GET') return;
@@ -42,16 +84,17 @@ self.addEventListener('fetch', function(e){
 
   /* la página (con o sin ?c= del link del cliente) */
   if(req.mode === 'navigate' && url.origin === self.location.origin){
-    e.respondWith(
-      conTope(fetch(req), 8000).then(function(r){
-        if(r && r.ok){ var copia = r.clone(); caches.open(PAGINA).then(function(c){ c.put('./', copia); }); }
-        return r;
-      }).catch(function(){
-        return caches.open(PAGINA).then(function(c){ return c.match('./'); }).then(function(r){
-          return r || new Response('<h2 style="font-family:sans-serif">Sin internet y el catálogo todavía no está guardado en este equipo.</h2>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    e.respondWith(caches.open(PAGINA).then(function(c){
+      return c.match('./').then(function(hit){
+        if(hit){ e.waitUntil(revisar()); return hit; }       // al instante desde el equipo
+        return fetch(req).then(function(r){
+          if(r && r.ok){ var copia = r.clone(); c.put('./', copia); }
+          return r;
+        }).catch(function(){
+          return new Response('<meta name="viewport" content="width=device-width"><h2 style="font-family:sans-serif;padding:20px">Sin internet y el catálogo todavía no está guardado en este equipo. Ábrelo una vez con internet.</h2>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         });
-      })
-    );
+      });
+    }));
     return;
   }
 
@@ -73,15 +116,15 @@ self.addEventListener('fetch', function(e){
   if(url.hostname === 'cdn.sheetjs.com' || url.hostname === 'cdn.jsdelivr.net'){
     e.respondWith(caches.open(LIBS).then(function(c){
       return c.match(req.url).then(function(hit){
-        var red = fetch(req).then(function(r){ c.put(req.url, r.clone()); return r; });
-        return hit || red;
+        if(hit) return hit;
+        return fetch(req).then(function(r){ c.put(req.url, r.clone()); return r; });
       });
     }));
     return;
   }
 
-  /* archivos propios (manifest, íconos) */
-  if(url.origin === self.location.origin){
+  /* archivos propios (manifest, íconos): de internet si hay, si no lo guardado */
+  if(url.origin === self.location.origin && url.pathname.indexOf('sw.js') < 0){
     e.respondWith(fetch(req).catch(function(){ return caches.match(req, { ignoreSearch: true }); }));
   }
 });
