@@ -1,12 +1,12 @@
 {
-  "fecha": "2026-12-07T19:23-05:00",
+  "fecha": "2026-12-08T17:28-05:00",
   "productos": 26225,
   "disponibles": 20270,
   "en_camino": 5955,
   "unidades": 1093124,
   "marcas": 59,
   "con_foto": 25228,
-  "productos_antes": 26161,
+  "productos_antes": 26225,
   "sin_precio_lista3": 5007,
   "sin_precio_por_origen": {
     "sin precio": 2211,
@@ -14,7 +14,7 @@
   },
   "no_publicados_sin_precio": 2211,
   "fotos": {
-    "revisadas": 2624,
+    "revisadas": 2673,
     "con_foto_real": 16959,
     "sin_foto": 9265,
     "sin_revisar": 1,
